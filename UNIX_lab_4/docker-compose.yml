@@ -1,0 +1,69 @@
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    hostname: kafka
+    mem_limit: 512m
+    environment:
+      KAFKA_HEAP_OPTS: "-Xmx256m -Xms128m"
+
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 6
+
+  redis:
+    image: redis:7-alpine
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  controller:
+    build: ./controller
+    ports:
+      - "5000:5000"
+    mem_limit: 128m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_TOPIC: "url_tasks"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./worker
+    mem_limit: 128m
+    deploy:
+      replicas: 3
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_TOPIC: "url_tasks"
+      KAFKA_GROUP_ID: "url-checker-workers"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_healthy
